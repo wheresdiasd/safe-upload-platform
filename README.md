@@ -60,6 +60,8 @@ Decided to delete infected files outright instead of keeping a second quarantine
 ## Trade-offs 
 ### Chi Router vs Terraform + IaC
 As this project is for personal usage and ramping up on lambda architecture integrated with go language, we followed a simple approach by using chi Router which creates a monolithic lambda. This is not a recommended approach on real businesses, but here we choose fast shipping / learning process / code structure organisation over IaC w Terraform Learning curve / Granularity of permissioning. However we should also bear in mind other trade-offs such as cold starts / memory usage per endpoint ( which are now coupled ).
+
+Future-proofing note: the current `{proxy+}` API Gateway resource routes `POST /files`, `POST /files/{id}/complete-upload`, and `GET /files/{id}` through the same `safe-upload-create-file` Lambda process. This keeps the MVP simple, but couples route-level concurrency, cold starts, memory, timeout, logs, metrics, alarms, deploys, and IAM permissions. Do not split this yet without evidence; consider separate API Lambdas only if one route starts starving another, route-level debugging becomes painful, or an endpoint needs materially different concurrency, timeout, memory, or IAM boundaries.
 ![Safe File Upload System - Page 3 Lambda architecture - CHI Router vs IaC](https://github.com/user-attachments/assets/fc820399-d9bf-4475-9ac4-7e8186ce1d01)
 
 

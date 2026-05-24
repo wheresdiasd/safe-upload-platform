@@ -80,11 +80,11 @@ Run via `make smoke` and `make security-smoke` from repo root after exporting `S
 
 # CI/CD
 
-Two-tier defence-in-depth gate, with the same checks running locally before commit and in CI on push.
+Two-tier defence-in-depth gate, with the same checks running locally before commit and in CI on pull requests.
 
 ## The checks (`make ci-checks`)
 
-`ci-checks` is a chain of four targets, ordered cheapest-first so failures surface fast.
+`ci-checks` is a chain of five targets, ordered cheapest-first so failures surface fast.
 
 ### 1. `gofmt -l lambda/`
 **What:** lists Go source files whose formatting doesn't match the canonical style. Empty output = pass; any file listed = fail.
@@ -96,27 +96,40 @@ Two-tier defence-in-depth gate, with the same checks running locally before comm
 **Why:** it's a bug detector, not a linter. The Go standard library team treats `go vet` failures as compile errors. Cheap, catches real bugs.
 **Limits:** doesn't replace a real linter (`golangci-lint`); we may layer those in later if needed.
 
-### 3. `make build` → `lambda/Makefile build-all`
+### 3. `go test ./...`
+**What:** runs the Lambda unit test suite across `lambda/`.
+**Why:** handler logic is tested with injected AWS client interfaces and hand-written mocks, so core behavior is checked without touching real AWS resources.
+**Limits:** unit tests do not prove API Gateway mapping, S3 presigned URL behavior, GuardDuty scan timing, or EventBridge delivery — those stay in smoke tests.
+
+### 4. `make build` → `lambda/Makefile build-all`
 **What:** cross-compiles both Lambda binaries (`GOOS=linux GOARCH=arm64`) and zips them ready for `update-function-code`.
 **Why:** "compiles on my machine" ≠ "builds for the Lambda runtime." Same toolchain CI uses, same target architecture as production. Missing imports, broken module references, type errors all surface here.
 **Side-effect:** the zips it produces are exactly what `deploy.yml` later uploads — no surprise rebuilds at deploy time.
 
-### 4. `gitleaks detect --source . --no-banner --redact`
+### 5. `gitleaks detect --source . --no-banner --redact`
 **What:** scans the working tree **and full git history** for patterns matching known secret formats (AWS access keys, GitHub tokens, Stripe keys, generic high-entropy strings, etc.). Default ruleset has ~150 detectors.
 **Why:** once a secret is committed it's effectively published — `git log` retains it, public repos are mirrored and indexed within minutes. Local dev hygiene cannot be the only line of defence.
 **Real catch:** during setup gitleaks flagged `lambda/output.json` (committed in `5b0ff1f`) containing two `ASIA...`-prefixed STS temporary tokens. They had a 15-minute expiry from March, so functionally dead — but gitleaks correctly flagged them. We deleted the file, gitignored it, and wrote a [`.gitleaks.toml`](./.gitleaks.toml) allowlist for that path. History wasn't rewritten because the credentials were already expired.
 **`--redact`:** prints "REDACTED" in place of the matched value so logs don't leak the secret further.
 
-What's deliberately deferred:
-- **Unit tests** (`go test ./...`) — Lambdas hold AWS clients in package globals and need an interface refactor before they're testable. Tracked as Tier 2.
-- **Integration tests** — covered by the smoke scripts post-deploy (Tier 3).
-- **Linters** (`golangci-lint`, `gosec`) — useful but not pulling their weight on a single-Lambda project yet.
+What's deliberately outside `ci-checks`:
+- **Smoke tests** — run post-deploy because they require the deployed API URL and API key.
+- **AWS drift checks** — run with `make verify-aws` only when AWS read credentials are available.
+- **Optional security audit** — `make security-audit` includes `govulncheck`; useful before releases, but not in pre-commit until the local dependency is part of the standard setup.
+- **Extra linters** (`golangci-lint`, `gosec`) — useful later, but should be baselined before becoming required gates.
 
 ## Where the checks run
 
 - **Local pre-commit hook** ([`scripts/pre-commit.sh`](./scripts/pre-commit.sh), installed via `make install-hooks`) runs `make ci-checks` on every `git commit`. Bypassable with `--no-verify`; CI is the backstop.
 - **PR gate** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs the same checks on every pull request to `main`. Required status check; merge blocked until green.
 - **Deploy** ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)) re-runs `ci-checks` defensively, then deploys, then re-runs the smoke scripts.
+
+## SDLC support resources
+
+- **PR template**: [`.github/pull_request_template.md`](./.github/pull_request_template.md) forces scope, validation, security/AWS impact, cost, rollback, and docs review before merge.
+- **Dependabot**: [`.github/dependabot.yml`](./.github/dependabot.yml) opens weekly Go module and GitHub Actions update PRs.
+- **Security audit**: `make security-audit` runs `gitleaks` plus `govulncheck` when both tools are installed. It is not in pre-commit yet because `govulncheck` is a separate local dependency.
+- **AWS drift check**: `make verify-aws` runs read-only AWS CLI checks against the deployed MVP. It verifies intended live state, but is intentionally outside `ci-checks` because it requires AWS credentials and read permissions.
 
 ## Auto-deploy on merge — OIDC
 

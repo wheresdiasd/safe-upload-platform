@@ -1,7 +1,8 @@
-.PHONY: lint test-unit build secret-scan vuln-check security-audit coderabbit-review coderabbit-doctor verify-aws ci-checks smoke security-smoke test install-hooks help
+.PHONY: lint test-unit build secret-scan vuln-check security-audit coderabbit-review coderabbit-auth-status coderabbit-auth-login coderabbit-doctor coderabbit-update verify-aws ci-checks smoke security-smoke test install-hooks help
 
 CODERABBIT_BIN ?= $(shell command -v cr 2>/dev/null || command -v coderabbit 2>/dev/null)
 CODERABBIT_BASE ?= main
+CODERABBIT_CONTEXT ?= AGENTS.md README.md .coderabbit.yaml
 
 help:
 	@echo "Targets:"
@@ -11,8 +12,11 @@ help:
 	@echo "  secret-scan     gitleaks scan of the working tree"
 	@echo "  vuln-check      govulncheck against lambda/"
 	@echo "  security-audit  secret-scan + vuln-check"
-	@echo "  coderabbit-review  run CodeRabbit CLI review against CODERABBIT_BASE (default: main)"
-	@echo "  coderabbit-doctor  diagnose CodeRabbit CLI install/auth/connectivity"
+	@echo "  coderabbit-review       run local CodeRabbit CLI review against CODERABBIT_BASE (default: main)"
+	@echo "  coderabbit-auth-status  show CodeRabbit CLI auth status"
+	@echo "  coderabbit-auth-login   start CodeRabbit CLI OAuth login"
+	@echo "  coderabbit-doctor       diagnose CodeRabbit CLI when supported; falls back to auth status"
+	@echo "  coderabbit-update       update CodeRabbit CLI"
 	@echo "  verify-aws      read-only drift checks against deployed AWS resources"
 	@echo "  ci-checks       lint + test-unit + build + secret-scan (run by pre-commit hook and CI)"
 	@echo "  smoke           run tests/smoke.sh against deployed dev"
@@ -52,14 +56,41 @@ coderabbit-review:
 		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
 		exit 1; \
 	fi
-	"$(CODERABBIT_BIN)" review --plain --base "$(CODERABBIT_BASE)"
+	"$(CODERABBIT_BIN)" review --plain --base "$(CODERABBIT_BASE)" -c $(CODERABBIT_CONTEXT)
+
+coderabbit-auth-status:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" auth status
+
+coderabbit-auth-login:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" auth login
 
 coderabbit-doctor:
 	@if [ -z "$(CODERABBIT_BIN)" ]; then \
 		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
 		exit 1; \
 	fi
-	"$(CODERABBIT_BIN)" doctor
+	@if "$(CODERABBIT_BIN)" help doctor >/dev/null 2>&1; then \
+		"$(CODERABBIT_BIN)" doctor; \
+	else \
+		echo "This CodeRabbit CLI version does not support doctor; running auth status instead."; \
+		"$(CODERABBIT_BIN)" auth status; \
+		echo "Run 'make coderabbit-update' for the latest diagnostics support."; \
+	fi
+
+coderabbit-update:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" update
 
 verify-aws:
 	bash scripts/verify-aws.sh

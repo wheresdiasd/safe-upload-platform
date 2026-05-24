@@ -40,7 +40,7 @@ Track which services have been explored and configured. Mark status as we go.
 | Cost guardrail | Done | AWS Budget `safe-upload-monthly` at $15/month; 50% actual / 80% forecasted / 100% actual notifications direct to email. See `infra/budgets/` |
 | Agentic SDLC resources | Added | Repo-local skills for feature planning, release/rollback, operational readiness, and security gates; PR template; Dependabot config |
 | AWS drift checks | Added | `scripts/verify-aws.sh` exposed as `make verify-aws`; read-only verification, intentionally outside `ci-checks` because it needs AWS credentials |
-| CodeRabbit review | Added | `.coderabbit.yaml` enables free-tier automatic review for normal and draft PRs, skips bot PRs, and supplies project-specific path instructions; optional `make coderabbit-review` uses CodeRabbit CLI locally |
+| CodeRabbit review | Added | Local `make coderabbit-review` is the primary AI-review loop; `.coderabbit.yaml` supplies PR-app behavior and project-specific guidance; auth/status/update targets are exposed in `Makefile` |
 
 ## How Codex Should Assist
 
@@ -64,10 +64,11 @@ Track which services have been explored and configured. Mark status as we go.
 - **Drift verification**: Added `make verify-aws`, a read-only AWS verifier for S3, DynamoDB, Lambda, API Gateway, GuardDuty, EventBridge, CloudWatch/SNS, Budget, and OIDC deploy-role assumptions.
 - **GitHub hygiene**: Added a PR template and Dependabot config for weekly Go module and GitHub Actions update PRs.
 
-**Stage 9 — CodeRabbit reviewer configuration (Done)**
+**Stage 9 — CodeRabbit local reviewer configuration (Done)**
 - **Config**: Added `.coderabbit.yaml` at repo root because CodeRabbit detects configuration from the PR branch.
-- **Free-tier review**: `enable_free_tier: true`; automatic reviews enabled for normal and draft PRs so draft PRs get early feedback instead of being skipped.
-- **CLI review loop**: Added `make coderabbit-review` and `make coderabbit-doctor` for local CodeRabbit CLI review, kept outside `ci-checks` because it needs auth/network and consumes per-developer quota.
+- **CLI review loop**: `make coderabbit-review` is the primary CodeRabbit workflow. It runs local CLI review against `CODERABBIT_BASE` (default `main`) and passes `AGENTS.md`, `README.md`, and `.coderabbit.yaml` as review context.
+- **CLI setup**: `make coderabbit-auth-login`, `make coderabbit-auth-status`, `make coderabbit-doctor`, and `make coderabbit-update` support local install/auth/debug flows. These stay outside `ci-checks` because they need local auth/network and consume per-developer CLI quota.
+- **PR-app supplement**: `enable_free_tier: true`; automatic reviews enabled for normal and draft PRs so the hosted PR review can supplement local CLI review when quota/settings allow it.
 - **Noise control**: Bot-authored PRs (`dependabot[bot]`, `github-actions[bot]`) are skipped; `[skip review]`, `WIP`, or a `do-not-review` label suppress reviews.
 - **Project guidance**: Path instructions steer reviews for Go Lambda code, infra JSON/docs, GitHub Actions workflows, and repo-local skills.
 
@@ -143,4 +144,4 @@ Remediation:  GuardDuty tags THREATS_FOUND → EventBridge rule → safe-upload-
 | 2026-05-24 | Added read-only AWS drift verifier outside `ci-checks` | Live AWS state matters, but PR CI must remain runnable without cloud credentials. `make verify-aws` checks deployed configuration when credentials are available without broadening the mandatory CI gate |
 | 2026-05-24 | Added Dependabot and PR template as lightweight SDLC controls | Dependency updates and PR hygiene are recurring lifecycle concerns. Weekly Dependabot PRs plus an explicit PR checklist improve review quality without adding deploy permissions or runtime AWS cost |
 | 2026-05-24 | Added CodeRabbit repo configuration instead of relying only on app UI defaults | CodeRabbit skips draft PRs by default, which conflicts with the repo's draft-PR workflow. Version-controlled `.coderabbit.yaml` enables free-tier draft review, keeps the bot non-blocking, skips dependency bots, and gives project-specific path guidance |
-| 2026-05-24 | Added CodeRabbit CLI as an optional local review target | The PR app and CLI have separate usage flows and quotas. CLI review is useful before pushing or while PR review quota is exhausted, but it stays outside `ci-checks` because it requires local install/auth, network access, and consumes per-developer CodeRabbit quota |
+| 2026-05-24 | Made CodeRabbit CLI the primary AI-review workflow | The hosted PR app and local CLI have separate usage flows and quotas. Local CLI review is better for the agentic coding loop before push/PR and can be run with project context; it stays outside `ci-checks` because it requires local install/auth, network access, and consumes per-developer CodeRabbit quota |

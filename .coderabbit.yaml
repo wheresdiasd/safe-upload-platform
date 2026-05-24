@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+early_access: false
+enable_free_tier: true
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  review_details: false
+  collapse_walkthrough: true
+  poem: false
+  path_filters:
+    - "!lambda/bin/**"
+    - "!lambda/*.zip"
+  path_instructions:
+    - path: "lambda/**/*.go"
+      instructions: "Review Go Lambda changes for handler behavior, dependency injection through clients.Config, narrow AWS client interfaces, explicit status transitions, and tests with hand-written mocks."
+    - path: "infra/**"
+      instructions: "Treat these files as intended AWS configuration unless live AWS output is provided. Flag IAM broadening, public S3 access, missing cost rationale, and undocumented manual apply steps."
+    - path: ".github/workflows/**"
+      instructions: "Review GitHub Actions for least-privilege permissions, OIDC over long-lived secrets, preserving PR/deploy separation, and keeping make ci-checks as the shared gate."
+    - path: "skills/**"
+      instructions: "Keep skill guidance concise, project-specific, and aligned with AGENTS.md, README.md, and shared references. Flag duplicated or stale project truth."
+  auto_review:
+    enabled: true
+    drafts: true
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 5
+    ignore_title_keywords:
+      - "WIP"
+      - "[skip review]"
+    labels:
+      - "!do-not-review"
+    ignore_usernames:
+      - "dependabot[bot]"
+      - "github-actions[bot]"
+
+chat:
+  auto_reply: true

@@ -40,6 +40,7 @@ Track which services have been explored and configured. Mark status as we go.
 | Cost guardrail | Done | AWS Budget `safe-upload-monthly` at $15/month; 50% actual / 80% forecasted / 100% actual notifications direct to email. See `infra/budgets/` |
 | Agentic SDLC resources | Added | Repo-local skills for feature planning, release/rollback, operational readiness, and security gates; PR template; Dependabot config |
 | AWS drift checks | Added | `scripts/verify-aws.sh` exposed as `make verify-aws`; read-only verification, intentionally outside `ci-checks` because it needs AWS credentials |
+| CodeRabbit review | Added | `.coderabbit.yaml` enables free-tier automatic review for normal and draft PRs, skips bot PRs, and supplies project-specific path instructions |
 
 ## How Codex Should Assist
 
@@ -62,6 +63,12 @@ Track which services have been explored and configured. Mark status as we go.
 - **Security gates**: Added a security-gates skill plus `make security-audit` for optional local `gitleaks` + `govulncheck` checks.
 - **Drift verification**: Added `make verify-aws`, a read-only AWS verifier for S3, DynamoDB, Lambda, API Gateway, GuardDuty, EventBridge, CloudWatch/SNS, Budget, and OIDC deploy-role assumptions.
 - **GitHub hygiene**: Added a PR template and Dependabot config for weekly Go module and GitHub Actions update PRs.
+
+**Stage 9 — CodeRabbit reviewer configuration (Done)**
+- **Config**: Added `.coderabbit.yaml` at repo root because CodeRabbit detects configuration from the PR branch.
+- **Free-tier review**: `enable_free_tier: true`; automatic reviews enabled for normal and draft PRs so draft PRs get early feedback instead of being skipped.
+- **Noise control**: Bot-authored PRs (`dependabot[bot]`, `github-actions[bot]`) are skipped; `[skip review]`, `WIP`, or a `do-not-review` label suppress reviews.
+- **Project guidance**: Path instructions steer reviews for Go Lambda code, infra JSON/docs, GitHub Actions workflows, and repo-local skills.
 
 **Next stage candidates:**
 - Release artifact/versioning — current rollback is revert-forward through `main`; instant Lambda version rollback would need explicit artifact retention or published Lambda versions.
@@ -134,3 +141,4 @@ Remediation:  GuardDuty tags THREATS_FOUND → EventBridge rule → safe-upload-
 | 2026-05-24 | Added repo-local SDLC skills instead of global assistant-only guidance | Planning, release/rollback, operational readiness, and security-gate behavior now lives in the repo alongside existing skills, so Codex/Claude-style agents can share project-specific delivery expectations without relying on private global config |
 | 2026-05-24 | Added read-only AWS drift verifier outside `ci-checks` | Live AWS state matters, but PR CI must remain runnable without cloud credentials. `make verify-aws` checks deployed configuration when credentials are available without broadening the mandatory CI gate |
 | 2026-05-24 | Added Dependabot and PR template as lightweight SDLC controls | Dependency updates and PR hygiene are recurring lifecycle concerns. Weekly Dependabot PRs plus an explicit PR checklist improve review quality without adding deploy permissions or runtime AWS cost |
+| 2026-05-24 | Added CodeRabbit repo configuration instead of relying only on app UI defaults | CodeRabbit skips draft PRs by default, which conflicts with the repo's draft-PR workflow. Version-controlled `.coderabbit.yaml` enables free-tier draft review, keeps the bot non-blocking, skips dependency bots, and gives project-specific path guidance |

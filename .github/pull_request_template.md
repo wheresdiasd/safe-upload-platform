@@ -12,6 +12,7 @@
 
 - [ ] Targeted tests:
 - [ ] `make ci-checks`:
+- [ ] CodeRabbit review considered/resolved, if applicable:
 - [ ] Smoke tests, if deployed behavior changed:
 - [ ] `make verify-aws`, if AWS live state matters:
 

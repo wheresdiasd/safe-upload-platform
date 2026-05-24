@@ -128,7 +128,8 @@ What's deliberately outside `ci-checks`:
 
 - **PR template**: [`.github/pull_request_template.md`](./.github/pull_request_template.md) forces scope, validation, security/AWS impact, cost, rollback, and docs review before merge.
 - **Dependabot**: [`.github/dependabot.yml`](./.github/dependabot.yml) opens weekly Go module and GitHub Actions update PRs.
-- **CodeRabbit**: [`.coderabbit.yaml`](./.coderabbit.yaml) enables free-tier, automatic review for normal and draft PRs, skips dependency bot PRs, and gives project-specific review guidance for Lambda, infra, workflow, and skill files.
+- **CodeRabbit PR app**: [`.coderabbit.yaml`](./.coderabbit.yaml) enables free-tier, automatic review for normal and draft PRs, skips dependency bot PRs, and gives project-specific review guidance for Lambda, infra, workflow, and skill files.
+- **CodeRabbit CLI**: `make coderabbit-review` runs the local CLI reviewer against `CODERABBIT_BASE` (default `main`); `make coderabbit-doctor` checks install/auth/connectivity. This is outside `ci-checks` because it requires local CodeRabbit auth, network access, and consumes per-developer review quota.
 - **Security audit**: `make security-audit` runs `gitleaks` plus `govulncheck` when both tools are installed. It is not in pre-commit yet because `govulncheck` is a separate local dependency.
 - **AWS drift check**: `make verify-aws` runs read-only AWS CLI checks against the deployed MVP. It verifies intended live state, but is intentionally outside `ci-checks` because it requires AWS credentials and read permissions.
 

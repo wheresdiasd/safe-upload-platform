@@ -1,4 +1,7 @@
-.PHONY: lint test-unit build secret-scan vuln-check security-audit verify-aws ci-checks smoke security-smoke test install-hooks help
+.PHONY: lint test-unit build secret-scan vuln-check security-audit coderabbit-review coderabbit-doctor verify-aws ci-checks smoke security-smoke test install-hooks help
+
+CODERABBIT_BIN ?= $(shell command -v cr 2>/dev/null || command -v coderabbit 2>/dev/null)
+CODERABBIT_BASE ?= main
 
 help:
 	@echo "Targets:"
@@ -8,6 +11,8 @@ help:
 	@echo "  secret-scan     gitleaks scan of the working tree"
 	@echo "  vuln-check      govulncheck against lambda/"
 	@echo "  security-audit  secret-scan + vuln-check"
+	@echo "  coderabbit-review  run CodeRabbit CLI review against CODERABBIT_BASE (default: main)"
+	@echo "  coderabbit-doctor  diagnose CodeRabbit CLI install/auth/connectivity"
 	@echo "  verify-aws      read-only drift checks against deployed AWS resources"
 	@echo "  ci-checks       lint + test-unit + build + secret-scan (run by pre-commit hook and CI)"
 	@echo "  smoke           run tests/smoke.sh against deployed dev"
@@ -41,6 +46,20 @@ vuln-check:
 	cd lambda && govulncheck ./...
 
 security-audit: secret-scan vuln-check
+
+coderabbit-review:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" review --plain --base "$(CODERABBIT_BASE)"
+
+coderabbit-doctor:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" doctor
 
 verify-aws:
 	bash scripts/verify-aws.sh

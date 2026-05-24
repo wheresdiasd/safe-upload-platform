@@ -36,7 +36,15 @@ make security-smoke
 
 Prefer read-only AWS CLI commands for live-state verification. Do not infer deployed state from repo JSON alone.
 
-Good future harness direction: add read-only verification scripts for bucket policy, GuardDuty protection plan, EventBridge rules, Lambda env vars, API Gateway usage plan, CloudWatch alarms, and budget configuration.
+Run the read-only verifier when AWS live state matters:
+
+```bash
+make verify-aws
+```
+
+The verifier checks S3 public access/versioning/encryption/EventBridge/bucket policy, DynamoDB table/GSI/TTL, Lambda runtime/env/log retention, API Gateway stage/usage plan, GuardDuty detector/malware plan, EventBridge scan-result routing, CloudWatch dashboard/alarms, SNS alarm topic, AWS Budget, and the GitHub OIDC deploy role.
+
+`make verify-aws` is intentionally not part of `make ci-checks`: it needs AWS credentials and read permissions, while `ci-checks` must stay runnable on a fresh clone without cloud access.
 
 ## Documentation Checks
 

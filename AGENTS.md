@@ -33,11 +33,13 @@ Track which services have been explored and configured. Mark status as we go.
 | CloudWatch | Done | Dashboard `safe-upload-platform` (API GW + lambdas + DynamoDB widgets); 3 alarms (`create-file-errors`, `update-file-errors`, `api-5xx`); SNS topic `safe-upload-alarms` with email subscription; 14-day retention on both lambda log groups. See `infra/cloudwatch/` |
 | SNS | Partial (alarms only) | Topic `safe-upload-alarms` for ops alarms (CloudWatch → email). Malware-alerts user-facing SNS still deferred per `project_mvp_scope.md` |
 | Smoke tests | Done | `tests/smoke.sh` (happy path) + `tests/security-smoke.sh` (EICAR). Black-box, env-var driven (`SAFE_UPLOAD_URL`, `SAFE_UPLOAD_KEY`) |
-| CI (PR gate) | Done | `.github/workflows/ci.yml` — `make ci-checks` (gofmt + go vet + go build + gitleaks) on `pull_request` to `main`. Required status check |
+| CI (PR gate) | Done | `.github/workflows/ci.yml` — `make ci-checks` (gofmt + go vet + go test + go build + gitleaks) on `pull_request` to `main`. Required status check |
 | Auto-deploy on merge | Done | `.github/workflows/deploy.yml` on `push` to `main`. OIDC role `safe-upload-github-deploy` (`infra/iam/github-actions-deploy-*.json`). Runs `ci-checks` → `lambda update-function-code` → smoke + security-smoke |
 | Pre-commit hook | Done | `scripts/pre-commit.sh` installed via `make install-hooks`. Runs `make ci-checks` locally before commit. Bypassable with `--no-verify`; CI is the backstop |
 | Unit tests (Tier 2) | Done | `lambda/internal/clients/interfaces.go` (S3API/S3PresignAPI/DynamoAPI); `Server`/`Handler` structs in each cmd; 17 tests across `cmd/create-file/server_test.go` and `cmd/update-file/handler_test.go`. `make test-unit` added to `ci-checks` chain |
 | Cost guardrail | Done | AWS Budget `safe-upload-monthly` at $15/month; 50% actual / 80% forecasted / 100% actual notifications direct to email. See `infra/budgets/` |
+| Agentic SDLC resources | Added | Repo-local skills for feature planning, release/rollback, operational readiness, and security gates; PR template; Dependabot config |
+| AWS drift checks | Added | `scripts/verify-aws.sh` exposed as `make verify-aws`; read-only verification, intentionally outside `ci-checks` because it needs AWS credentials |
 
 ## How Codex Should Assist
 
@@ -54,13 +56,15 @@ Track which services have been explored and configured. Mark status as we go.
 
 ## Current Stage
 
-**Stage 7 — Tier 2 unit tests + cost guardrail (Done)**
-- **Refactor**: `lambda/internal/clients` now exports `S3API`, `S3PresignAPI`, `DynamoAPI` interfaces + a `Config` struct. `New(ctx) (*Config, error)` replaces `Init()`+package-globals. Handlers became methods on `Server` (create-file) / `Handler` (update-file). 20 call sites migrated; behaviour identical.
-- **Tests**: 17 unit tests total — 11 in `cmd/create-file/server_test.go` covering CreateFile/CompleteUpload/DownloadFile happy + error paths; 6 in `cmd/update-file/handler_test.go` covering `Handle` branches + `fileIDFromKey` table test. Hand-written mocks, no codegen dep.
-- **CI integration**: `make test-unit` inserted into `ci-checks` chain between `lint` and `build`. Pre-commit hook + PR gate + deploy workflow pick it up via the existing single-source-of-truth pattern.
-- **Cost**: AWS Budget `safe-upload-monthly` ($15) with three email tripwires (50%/80% forecast/100%). Customer-managed policy `safe-upload-cloudwatch-access` extended with `BudgetsManagement` statement (only `ModifyBudget` + `ViewBudget` exist as IAM actions — Budgets is one of the coarse-grained legacy services).
+**Stage 8 — Agentic SDLC resources (Done)**
+- **Planning**: Added `safe-upload-feature-planning` and `skills/references/sdlc-checklist.md` so new work starts with outcome, non-goals, acceptance criteria, security/cost impact, verification, rollout, and rollback.
+- **Release/operate**: Added release/rollback and operational-readiness skills to make deploy, incident, SLI, alarm, runbook, and cost conversations repeatable.
+- **Security gates**: Added a security-gates skill plus `make security-audit` for optional local `gitleaks` + `govulncheck` checks.
+- **Drift verification**: Added `make verify-aws`, a read-only AWS verifier for S3, DynamoDB, Lambda, API Gateway, GuardDuty, EventBridge, CloudWatch/SNS, Budget, and OIDC deploy-role assumptions.
+- **GitHub hygiene**: Added a PR template and Dependabot config for weekly Go module and GitHub Actions update PRs.
 
 **Next stage candidates:**
+- Release artifact/versioning — current rollback is revert-forward through `main`; instant Lambda version rollback would need explicit artifact retention or published Lambda versions.
 - CloudFront — limited value for this architecture (downloads are direct-to-S3 via presigned URL; nothing cacheable at the edge). Worth it mainly for WAF + custom domain + TLS.
 - SAM / IaC migration — revisit if drift between repo and AWS becomes a real problem.
 - Cognito — currently a README non-goal; would require flipping that decision.
@@ -127,3 +131,6 @@ Remediation:  GuardDuty tags THREATS_FOUND → EventBridge rule → safe-upload-
 | 2026-05-16 | Budget thresholds 50% actual / 80% forecast / 100% actual | Forecast in the middle so a projected overrun fires before the actual money lands; 50% actual catches sudden mid-month spikes (e.g. a runaway loop); 100% actual is the hard "you're over" line. All on a single $15 budget covering all account spend (no service filters) |
 | 2026-05-16 | AWS Budgets IAM has only `ModifyBudget` + `ViewBudget` | The Budgets service is old; IAM-side actions are coarse (any write = `ModifyBudget`, any read = `ViewBudget`). Fine-grained operations like `CreateBudget`/`UpdateNotification` exist as API operations but not as IAM actions. Trying to use them in a policy throws "Invalid Action: ... does not exist" in the validator |
 | 2026-05-22 | Keep Chi monolith for now; document split triggers | The `{proxy+}` API routes share `safe-upload-create-file`, so concurrency, cold starts, memory, timeout, logs, metrics, alarms, deploys, and IAM are coupled. Splitting into route-specific API Lambdas is a future option only when measured contention, debugging pain, or endpoint-specific tuning/permission needs justify the extra API Gateway, IAM, and deploy complexity |
+| 2026-05-24 | Added repo-local SDLC skills instead of global assistant-only guidance | Planning, release/rollback, operational readiness, and security-gate behavior now lives in the repo alongside existing skills, so Codex/Claude-style agents can share project-specific delivery expectations without relying on private global config |
+| 2026-05-24 | Added read-only AWS drift verifier outside `ci-checks` | Live AWS state matters, but PR CI must remain runnable without cloud credentials. `make verify-aws` checks deployed configuration when credentials are available without broadening the mandatory CI gate |
+| 2026-05-24 | Added Dependabot and PR template as lightweight SDLC controls | Dependency updates and PR hygiene are recurring lifecycle concerns. Weekly Dependabot PRs plus an explicit PR checklist improve review quality without adding deploy permissions or runtime AWS cost |

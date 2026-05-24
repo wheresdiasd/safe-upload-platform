@@ -1,4 +1,4 @@
-.PHONY: lint test-unit build secret-scan ci-checks smoke security-smoke test install-hooks help
+.PHONY: lint test-unit build secret-scan vuln-check security-audit verify-aws ci-checks smoke security-smoke test install-hooks help
 
 help:
 	@echo "Targets:"
@@ -6,6 +6,9 @@ help:
 	@echo "  test-unit       go test ./... in lambda/"
 	@echo "  build           build both lambda zips (delegates to lambda/Makefile)"
 	@echo "  secret-scan     gitleaks scan of the working tree"
+	@echo "  vuln-check      govulncheck against lambda/"
+	@echo "  security-audit  secret-scan + vuln-check"
+	@echo "  verify-aws      read-only drift checks against deployed AWS resources"
 	@echo "  ci-checks       lint + test-unit + build + secret-scan (run by pre-commit hook and CI)"
 	@echo "  smoke           run tests/smoke.sh against deployed dev"
 	@echo "  security-smoke  run tests/security-smoke.sh (EICAR upload + remediation check)"
@@ -30,6 +33,17 @@ secret-scan:
 		echo "gitleaks not installed. Install with: brew install gitleaks"; exit 1; \
 	}
 	gitleaks detect --source . --no-banner --redact
+
+vuln-check:
+	@command -v govulncheck >/dev/null 2>&1 || { \
+		echo "govulncheck not installed. Install with: go install golang.org/x/vuln/cmd/govulncheck@latest"; exit 1; \
+	}
+	cd lambda && govulncheck ./...
+
+security-audit: secret-scan vuln-check
+
+verify-aws:
+	bash scripts/verify-aws.sh
 
 ci-checks: lint test-unit build secret-scan
 

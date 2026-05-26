@@ -2,6 +2,7 @@
 
 CODERABBIT_BIN ?= $(shell command -v cr 2>/dev/null || command -v coderabbit 2>/dev/null)
 CODERABBIT_BASE ?= main
+CODERABBIT_TYPE ?= all
 CODERABBIT_CONTEXT ?= AGENTS.md README.md .coderabbit.yaml
 
 help:
@@ -22,7 +23,7 @@ help:
 	@echo "  smoke           run tests/smoke.sh against deployed dev"
 	@echo "  security-smoke  run tests/security-smoke.sh (EICAR upload + remediation check)"
 	@echo "  test            smoke + security-smoke (E2E against deployed dev)"
-	@echo "  install-hooks   symlink scripts/pre-commit.sh into .git/hooks/pre-commit"
+	@echo "  install-hooks   symlink repo hooks into .git/hooks/"
 
 lint:
 	@output=$$(gofmt -l lambda/); \
@@ -56,7 +57,7 @@ coderabbit-review:
 		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
 		exit 1; \
 	fi
-	"$(CODERABBIT_BIN)" review --plain --base "$(CODERABBIT_BASE)" -c $(CODERABBIT_CONTEXT)
+	"$(CODERABBIT_BIN)" review --plain --base "$(CODERABBIT_BASE)" --type "$(CODERABBIT_TYPE)" -c $(CODERABBIT_CONTEXT)
 
 coderabbit-auth-status:
 	@if [ -z "$(CODERABBIT_BIN)" ]; then \
@@ -108,5 +109,7 @@ test: smoke security-smoke
 install-hooks:
 	@mkdir -p .git/hooks
 	ln -sf ../../scripts/pre-commit.sh .git/hooks/pre-commit
+	ln -sf ../../scripts/pre-push.sh .git/hooks/pre-push
 	chmod +x scripts/pre-commit.sh
-	@echo "pre-commit hook installed"
+	chmod +x scripts/pre-push.sh
+	@echo "pre-commit and pre-push hooks installed"

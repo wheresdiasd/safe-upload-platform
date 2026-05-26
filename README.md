@@ -121,6 +121,7 @@ What's deliberately outside `ci-checks`:
 ## Where the checks run
 
 - **Local pre-commit hook** ([`scripts/pre-commit.sh`](./scripts/pre-commit.sh), installed via `make install-hooks`) runs `make ci-checks` on every `git commit`. Bypassable with `--no-verify`; CI is the backstop.
+- **Local pre-push hook** ([`scripts/pre-push.sh`](./scripts/pre-push.sh), installed via `make install-hooks`) runs `make coderabbit-review` before `git push`, using `CODERABBIT_BASE=origin/main` and `CODERABBIT_TYPE=committed` by default. Bypass intentionally with `SKIP_CODERABBIT_REVIEW=1 git push` or `git push --no-verify`.
 - **PR gate** ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs the same checks on every pull request to `main`. Required status check; merge blocked until green.
 - **Deploy** ([`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)) re-runs `ci-checks` defensively, then deploys, then re-runs the smoke scripts.
 
@@ -128,7 +129,7 @@ What's deliberately outside `ci-checks`:
 
 - **PR template**: [`.github/pull_request_template.md`](./.github/pull_request_template.md) forces scope, validation, security/AWS impact, cost, rollback, and docs review before merge.
 - **Dependabot**: [`.github/dependabot.yml`](./.github/dependabot.yml) opens weekly Go module and GitHub Actions update PRs.
-- **CodeRabbit CLI**: `make coderabbit-review` is the primary AI-review loop. It runs local CodeRabbit review against `CODERABBIT_BASE` (default `main`) and passes `AGENTS.md`, `README.md`, and `.coderabbit.yaml` as review context. Use `make coderabbit-auth-login`, `make coderabbit-auth-status`, `make coderabbit-doctor`, and `make coderabbit-update` for setup and diagnostics. This is outside `ci-checks` because it requires local auth, network access, and consumes per-developer CLI review quota.
+- **CodeRabbit CLI**: `make coderabbit-review` is the primary AI-review loop. It runs local CodeRabbit review against `CODERABBIT_BASE` (default `main`) and `CODERABBIT_TYPE` (default `all`), then passes `AGENTS.md`, `README.md`, and `.coderabbit.yaml` as review context. Use `make coderabbit-auth-login`, `make coderabbit-auth-status`, `make coderabbit-doctor`, and `make coderabbit-update` for setup and diagnostics. This is outside `ci-checks` because it requires local auth, network access, and consumes per-developer CLI review quota.
 - **CodeRabbit auth hygiene**: run `make coderabbit-auth-login` in your own terminal. Do not paste CodeRabbit OAuth tokens or API keys into chat, PRs, logs, or committed files.
 - **CodeRabbit PR app**: [`.coderabbit.yaml`](./.coderabbit.yaml) keeps the hosted PR reviewer non-blocking, enables free-tier behavior, skips dependency bot PRs, and gives project-specific review guidance. Treat it as a PR-side supplement to the local CLI, not the primary gate.
 - **Security audit**: `make security-audit` runs `gitleaks` plus `govulncheck` when both tools are installed. It is not in pre-commit yet because `govulncheck` is a separate local dependency.

@@ -14,4 +14,4 @@ type="${CODERABBIT_TYPE:-committed}"
 echo "pre-push: running CodeRabbit CLI review against ${base} (${type})"
 echo "pre-push: set SKIP_CODERABBIT_REVIEW=1 or use git push --no-verify to bypass intentionally"
 
-CODERABBIT_BASE="$base" CODERABBIT_TYPE="$type" make coderabbit-review
+CODERABBIT_BASE="$base" CODERABBIT_TYPE="$type" make coderabbit-severity-gate

@@ -5,7 +5,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 coderabbit_bin="${CODERABBIT_BIN:-}"
 if [[ -z "$coderabbit_bin" ]]; then
-  coderabbit_bin="$(command -v cr 2>/dev/null || command -v coderabbit 2>/dev/null || true)"
+  coderabbit_bin="$(command -v coderabbit 2>/dev/null || command -v cr 2>/dev/null || true)"
 fi
 
 if [[ -z "$coderabbit_bin" ]]; then

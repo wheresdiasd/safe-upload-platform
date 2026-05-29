@@ -1,9 +1,10 @@
-.PHONY: lint test-unit build secret-scan vuln-check security-audit coderabbit-review coderabbit-auth-status coderabbit-auth-login coderabbit-doctor coderabbit-update verify-aws ci-checks smoke security-smoke test install-hooks help
+.PHONY: lint test-unit build secret-scan vuln-check security-audit coderabbit-review coderabbit-severity-gate coderabbit-auth-status coderabbit-auth-login coderabbit-agent-auth-status coderabbit-agent-auth-login coderabbit-doctor coderabbit-update verify-aws ci-checks smoke security-smoke test install-hooks help
 
 CODERABBIT_BIN ?= $(shell command -v cr 2>/dev/null || command -v coderabbit 2>/dev/null)
 CODERABBIT_BASE ?= main
 CODERABBIT_TYPE ?= all
 CODERABBIT_CONTEXT ?= AGENTS.md README.md .coderabbit.yaml
+CODERABBIT_BLOCK_SEVERITIES ?= critical major
 
 help:
 	@echo "Targets:"
@@ -14,8 +15,11 @@ help:
 	@echo "  vuln-check      govulncheck against lambda/"
 	@echo "  security-audit  secret-scan + vuln-check"
 	@echo "  coderabbit-review       run local CodeRabbit CLI review against CODERABBIT_BASE (default: main)"
+	@echo "  coderabbit-severity-gate  block on CODERABBIT_BLOCK_SEVERITIES (default: critical major)"
 	@echo "  coderabbit-auth-status  show CodeRabbit CLI auth status"
 	@echo "  coderabbit-auth-login   start CodeRabbit CLI OAuth login"
+	@echo "  coderabbit-agent-auth-status  show structured CodeRabbit auth status"
+	@echo "  coderabbit-agent-auth-login   start structured CodeRabbit OAuth login"
 	@echo "  coderabbit-doctor       diagnose CodeRabbit CLI when supported; falls back to auth status"
 	@echo "  coderabbit-update       update CodeRabbit CLI"
 	@echo "  verify-aws      read-only drift checks against deployed AWS resources"
@@ -59,6 +63,14 @@ coderabbit-review:
 	fi
 	"$(CODERABBIT_BIN)" review --plain --base "$(CODERABBIT_BASE)" --type "$(CODERABBIT_TYPE)" -c $(CODERABBIT_CONTEXT)
 
+coderabbit-severity-gate:
+	CODERABBIT_BIN="$(CODERABBIT_BIN)" \
+	CODERABBIT_BASE="$(CODERABBIT_BASE)" \
+	CODERABBIT_TYPE="$(CODERABBIT_TYPE)" \
+	CODERABBIT_CONTEXT="$(CODERABBIT_CONTEXT)" \
+	CODERABBIT_BLOCK_SEVERITIES="$(CODERABBIT_BLOCK_SEVERITIES)" \
+	bash scripts/coderabbit-severity-gate.sh
+
 coderabbit-auth-status:
 	@if [ -z "$(CODERABBIT_BIN)" ]; then \
 		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
@@ -72,6 +84,20 @@ coderabbit-auth-login:
 		exit 1; \
 	fi
 	"$(CODERABBIT_BIN)" auth login
+
+coderabbit-agent-auth-status:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" auth status --agent
+
+coderabbit-agent-auth-login:
+	@if [ -z "$(CODERABBIT_BIN)" ]; then \
+		echo "CodeRabbit CLI not installed. Install: curl -fsSL https://cli.coderabbit.ai/install.sh | sh"; \
+		exit 1; \
+	fi
+	"$(CODERABBIT_BIN)" auth login --agent
 
 coderabbit-doctor:
 	@if [ -z "$(CODERABBIT_BIN)" ]; then \

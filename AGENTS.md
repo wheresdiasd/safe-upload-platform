@@ -35,12 +35,12 @@ Track which services have been explored and configured. Mark status as we go.
 | Smoke tests | Done | `tests/smoke.sh` (happy path) + `tests/security-smoke.sh` (EICAR). Black-box, env-var driven (`SAFE_UPLOAD_URL`, `SAFE_UPLOAD_KEY`) |
 | CI (PR gate) | Done | `.github/workflows/ci.yml` — `make ci-checks` (gofmt + go vet + go test + go build + gitleaks) on `pull_request` to `main`. Required status check |
 | Auto-deploy on merge | Done | `.github/workflows/deploy.yml` on `push` to `main`. OIDC role `safe-upload-github-deploy` (`infra/iam/github-actions-deploy-*.json`). Runs `ci-checks` → `lambda update-function-code` → smoke + security-smoke |
-| Pre-commit hook | Done | `scripts/pre-commit.sh` installed via `make install-hooks`. Runs `make ci-checks` locally before commit. Bypassable with `--no-verify`; CI is the backstop |
+| Local git hooks | Done | `scripts/pre-commit.sh` runs `make ci-checks`; `scripts/pre-push.sh` runs local CodeRabbit severity gate before push. Installed via `make install-hooks`; bypassable with `--no-verify` or `SKIP_CODERABBIT_REVIEW=1` for pre-push |
 | Unit tests (Tier 2) | Done | `lambda/internal/clients/interfaces.go` (S3API/S3PresignAPI/DynamoAPI); `Server`/`Handler` structs in each cmd; 17 tests across `cmd/create-file/server_test.go` and `cmd/update-file/handler_test.go`. `make test-unit` added to `ci-checks` chain |
 | Cost guardrail | Done | AWS Budget `safe-upload-monthly` at $15/month; 50% actual / 80% forecasted / 100% actual notifications direct to email. See `infra/budgets/` |
 | Agentic SDLC resources | Added | Repo-local skills for feature planning, release/rollback, operational readiness, and security gates; PR template; Dependabot config |
 | AWS drift checks | Added | `scripts/verify-aws.sh` exposed as `make verify-aws`; read-only verification, intentionally outside `ci-checks` because it needs AWS credentials |
-| CodeRabbit review | Added | `.coderabbit.yaml` enables free-tier automatic review for normal and draft PRs, skips bot PRs, and supplies project-specific path instructions |
+| CodeRabbit review | Added | Local `make coderabbit-review` is the primary AI-review loop; `.coderabbit.yaml` supplies PR-app behavior and project-specific guidance; official CodeRabbit `code-review` skill installed under `.agents/skills/`; auth/status/update targets are exposed in `Makefile` |
 
 ## How Codex Should Assist
 
@@ -64,9 +64,13 @@ Track which services have been explored and configured. Mark status as we go.
 - **Drift verification**: Added `make verify-aws`, a read-only AWS verifier for S3, DynamoDB, Lambda, API Gateway, GuardDuty, EventBridge, CloudWatch/SNS, Budget, and OIDC deploy-role assumptions.
 - **GitHub hygiene**: Added a PR template and Dependabot config for weekly Go module and GitHub Actions update PRs.
 
-**Stage 9 — CodeRabbit reviewer configuration (Done)**
+**Stage 9 — CodeRabbit local reviewer configuration (Done)**
 - **Config**: Added `.coderabbit.yaml` at repo root because CodeRabbit detects configuration from the PR branch.
-- **Free-tier review**: `enable_free_tier: true`; automatic reviews enabled for normal and draft PRs so draft PRs get early feedback instead of being skipped.
+- **CLI review loop**: `make coderabbit-review` is the primary CodeRabbit workflow. It runs `coderabbit review` against `CODERABBIT_BASE` (default `main`) and passes `AGENTS.md`, `README.md`, and `.coderabbit.yaml` as review context.
+- **Pre-push automation**: `scripts/pre-push.sh` runs `make coderabbit-severity-gate` before `git push` with `CODERABBIT_BASE=origin/main`, `CODERABBIT_TYPE=committed`, and `CODERABBIT_BLOCK_SEVERITIES="critical major"` by default. It exits `1` only for critical/major findings or operational CLI errors, and can be bypassed intentionally with `SKIP_CODERABBIT_REVIEW=1` or `git push --no-verify`.
+- **CLI setup**: `make coderabbit-auth-login`, `make coderabbit-auth-status`, `make coderabbit-agent-auth-login`, `make coderabbit-agent-auth-status`, `make coderabbit-doctor`, and `make coderabbit-update` support local install/auth/debug flows. Structured severity gating uses local agent auth by default; `CODERABBIT_API_KEY` / `CODE_RABBIT_API_KEY` are optional local-only overrides. These stay outside `ci-checks` because they need local auth/network and consume per-developer CLI quota.
+- **Agent skill**: Installed official CodeRabbit `code-review` skill with `npx skills add coderabbitai/skills -a codex -s code-review -y`; `skills-lock.json` records source/hash for restore.
+- **PR-app supplement**: `enable_free_tier: true`; automatic reviews enabled for normal and draft PRs so the hosted PR review can supplement local CLI review when quota/settings allow it.
 - **Noise control**: Bot-authored PRs (`dependabot[bot]`, `github-actions[bot]`) are skipped; `[skip review]`, `WIP`, or a `do-not-review` label suppress reviews.
 - **Project guidance**: Path instructions steer reviews for Go Lambda code, infra JSON/docs, GitHub Actions workflows, and repo-local skills.
 
@@ -142,3 +146,7 @@ Remediation:  GuardDuty tags THREATS_FOUND → EventBridge rule → safe-upload-
 | 2026-05-24 | Added read-only AWS drift verifier outside `ci-checks` | Live AWS state matters, but PR CI must remain runnable without cloud credentials. `make verify-aws` checks deployed configuration when credentials are available without broadening the mandatory CI gate |
 | 2026-05-24 | Added Dependabot and PR template as lightweight SDLC controls | Dependency updates and PR hygiene are recurring lifecycle concerns. Weekly Dependabot PRs plus an explicit PR checklist improve review quality without adding deploy permissions or runtime AWS cost |
 | 2026-05-24 | Added CodeRabbit repo configuration instead of relying only on app UI defaults | CodeRabbit skips draft PRs by default, which conflicts with the repo's draft-PR workflow. Version-controlled `.coderabbit.yaml` enables free-tier draft review, keeps the bot non-blocking, skips dependency bots, and gives project-specific path guidance |
+| 2026-05-24 | Made CodeRabbit CLI the primary AI-review workflow | The hosted PR app and local CLI have separate usage flows and quotas. Local CLI review is better for the agentic coding loop before push/PR and can be run with project context; it stays outside `ci-checks` because it requires local install/auth, network access, and consumes per-developer CodeRabbit quota |
+| 2026-05-26 | Added CodeRabbit CLI pre-push hook | Running the local reviewer before every push catches issues before CI/PR review without sending secrets to GitHub. The hook is repo-versioned but installed locally via `make install-hooks`; bypass is explicit for emergencies or quota exhaustion |
+| 2026-05-29 | Changed CodeRabbit pre-push gate to severity-based blocking | Plain review output is useful for humans but too coarse for automation. The hook now uses structured `coderabbit review --agent` output and blocks only on `critical` or `major` findings; `minor`, `trivial`, and `info` findings do not block pushes |
+| 2026-05-29 | Prefer canonical `coderabbit review` command and install official skill | `cr` is only a shorthand alias. Repo automation now resolves `coderabbit` first, and the official CodeRabbit `code-review` skill is installed under `.agents/skills/` with `skills-lock.json` for reproducibility |

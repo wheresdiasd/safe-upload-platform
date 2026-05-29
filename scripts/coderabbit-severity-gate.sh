@@ -62,24 +62,26 @@ counts = Hash.new(0)
 blocking_findings = []
 errors = []
 
-File.foreach(output_path) do |line|
-  line = line.strip
-  next if line.empty?
+File.open(output_path, "rb") do |file|
+  file.each_line do |raw_line|
+    line = raw_line.encode("UTF-8", invalid: :replace, undef: :replace).strip
+    next if line.empty?
 
-  begin
-    event = JSON.parse(line)
-  rescue JSON::ParserError
-    puts line
-    next
-  end
+    begin
+      event = JSON.parse(line)
+    rescue JSON::ParserError
+      puts line
+      next
+    end
 
-  case event["type"]
-  when "finding"
-    severity = event["severity"].to_s.downcase
-    counts[severity] += 1
-    blocking_findings << event if blocked.include?(severity)
-  when "error"
-    errors << (event["message"] || event.inspect)
+    case event["type"]
+    when "finding"
+      severity = event["severity"].to_s.downcase
+      counts[severity] += 1
+      blocking_findings << event if blocked.include?(severity)
+    when "error"
+      errors << (event["message"] || event.inspect)
+    end
   end
 end
 

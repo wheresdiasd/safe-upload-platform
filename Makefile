@@ -1,6 +1,6 @@
 .PHONY: lint test-unit build secret-scan vuln-check security-audit coderabbit-review coderabbit-severity-gate coderabbit-auth-status coderabbit-auth-login coderabbit-agent-auth-status coderabbit-agent-auth-login coderabbit-doctor coderabbit-update verify-aws ci-checks smoke security-smoke test install-hooks help
 
-CODERABBIT_BIN ?= $(shell command -v cr 2>/dev/null || command -v coderabbit 2>/dev/null)
+CODERABBIT_BIN ?= $(shell command -v coderabbit 2>/dev/null || command -v cr 2>/dev/null)
 CODERABBIT_BASE ?= main
 CODERABBIT_TYPE ?= all
 CODERABBIT_CONTEXT ?= AGENTS.md README.md .coderabbit.yaml
